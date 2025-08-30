@@ -3,3 +3,6 @@ logging:
   level: INFO
   loggers:
     com.example: DEBUG
+kafka:
+  bootstrapServers: "localhost:9092"
+  topic: "orders"
