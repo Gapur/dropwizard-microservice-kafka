@@ -41,7 +41,6 @@ public class InventoryServiceApplication extends Application<InventoryServiceCon
         environment.lifecycle().manage(kafkaConsumerManager);
 
         LOGGER.info("Registering inventory-service REST resources");
-        // Register InventoryResource to expose inventory via REST
         environment.jersey().register(new InventoryResource(inventoryStore));
     }
 }

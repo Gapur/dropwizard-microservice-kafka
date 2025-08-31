@@ -19,7 +19,7 @@ public class InventoryKafkaConsumerManager implements Managed {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InventoryKafkaConsumerManager.class);
     private final Map<String, InventoryItem> inventoryStore;
-    private KafkaConsumer <String, String> kafkaConsumer;
+    private final KafkaConsumer <String, String> kafkaConsumer;
     private final ExecutorService executorService = Executors.newSingleThreadExecutor();
     private boolean running = true;
 
@@ -33,19 +33,22 @@ public class InventoryKafkaConsumerManager implements Managed {
         properties.put("key.deserializer", "org.apache.kafka.common.serialization.StringDeserializer");
         properties.put("value.deserializer", "org.apache.kafka.common.serialization.StringDeserializer");
         properties.put("auto.offset.reset", "earliest");
-
-        kafkaConsumer = new KafkaConsumer(properties);
+        kafkaConsumer = new KafkaConsumer<>(properties);
         kafkaConsumer.subscribe(Collections.singletonList(kafkaConfig.getTopic()));
     }
 
     private void processOrderRecord(ConsumerRecord<String, String> orderRecord, ObjectMapper objectMapper) {
         try {
             Order order = objectMapper.readValue(orderRecord.value(), Order.class);
-            inventoryStore.compute(order.getItem(), (k, v) -> {
-                if (v == null) v = new InventoryItem(order.getItem(), 100);
-                v.setQuantity(v.getQuantity() - order.getQuantity());
+            inventoryStore.compute(order.getItem(), (k, inventoryItem) -> {
+                if (inventoryItem == null) {
+                    inventoryItem = new InventoryItem(order.getItem(), 100);
+                }
+                inventoryItem.setQuantity(inventoryItem.getQuantity() - order.getQuantity());
+
                 LOGGER.info("Processed order: {} item: {}", order.getId(), order.getItem());
-                return v;
+
+                return inventoryItem;
             });
         } catch (Exception e) {
             LOGGER.error("Failed to process order event: {}", orderRecord.value(), e);
