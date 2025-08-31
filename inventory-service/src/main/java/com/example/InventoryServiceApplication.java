@@ -15,8 +15,12 @@ import com.example.core.InventoryItem;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.core.Order;
 import com.example.resources.InventoryResource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class InventoryServiceApplication extends Application<InventoryServiceConfiguration> {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(InventoryServiceApplication.class);
 
     public static void main(final String[] args) throws Exception {
         new InventoryServiceApplication().run(args);
@@ -43,45 +47,44 @@ public class InventoryServiceApplication extends Application<InventoryServiceCon
         properties.put("value.deserializer", "org.apache.kafka.common.serialization.StringDeserializer");
         properties.put("auto.offset.reset", "earliest");
 
-        // Set up Kafka consumer
-        KafkaConsumer<String, String> consumer = new KafkaConsumer<>(properties);
-        consumer.subscribe(Collections.singletonList(configuration.getKafkaConfig().getTopic()));
-
         // In-memory inventory store
         Map<String, InventoryItem> inventoryStore = new ConcurrentHashMap<>();
         ObjectMapper objectMapper = new ObjectMapper();
 
         // Start background thread to poll Kafka
         Thread consumerThread = new Thread(() -> {
-            while (!Thread.currentThread().isInterrupted()) {
-                ConsumerRecords<String, String> records = consumer.poll(java.time.Duration.ofMillis(100));
-                for (ConsumerRecord<String, String> record : records) {
-                    try {
-                        Order order = objectMapper.readValue(record.value(), Order.class);
-                        // Update inventory
-                        inventoryStore.compute(order.getItem(), (k, v) -> {
-                            if (v == null) v = new InventoryItem(order.getItem(), 100); // default stock
-                            v.setQuantity(v.getQuantity() - order.getQuantity());
-                            return v;
-                        });
-                    } catch (Exception e) {
-                        // Log and skip malformed messages
-                        e.printStackTrace();
+            try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(properties)) {
+                consumer.subscribe(Collections.singletonList(configuration.getKafkaConfig().getTopic()));
+                while (!Thread.currentThread().isInterrupted()) {
+                    ConsumerRecords<String, String> records = consumer.poll(java.time.Duration.ofMillis(100));
+                    for (ConsumerRecord<String, String> orderRecord : records) {
+                        try {
+                            Order order = objectMapper.readValue(orderRecord.value(), Order.class);
+                            // Update inventory
+                            inventoryStore.compute(order.getItem(), (k, v) -> {
+                                if (v == null) v = new InventoryItem(order.getItem(), 100); // default stock
+                                v.setQuantity(v.getQuantity() - order.getQuantity());
+                                LOGGER.info("Processed order: {} item: {}", order.getId(), order.getItem());
+                                return v;
+                            });
+                        } catch (Exception e) {
+                            LOGGER.error("Failed to process order event: {}", orderRecord.value(), e);
+                        }
                     }
                 }
+            } catch (Exception e) {
+                LOGGER.error("Kafka consumer thread error", e);
             }
-            consumer.close();
         });
         consumerThread.setDaemon(true);
         consumerThread.start();
 
         // Register shutdown hook for graceful stop
-        environment.lifecycle().addServerLifecycleListener(server -> {
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                consumerThread.interrupt();
-            }));
-        });
+        environment.lifecycle().addServerLifecycleListener(server ->
+            Runtime.getRuntime().addShutdownHook(new Thread(consumerThread::interrupt))
+        );
 
+        LOGGER.info("Registering inventory-service REST resources");
         // Register InventoryResource to expose inventory via REST
         environment.jersey().register(new InventoryResource(inventoryStore));
     }

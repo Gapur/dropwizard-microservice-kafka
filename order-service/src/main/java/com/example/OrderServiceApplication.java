@@ -8,8 +8,12 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import java.util.Properties;
 
 import com.example.resources.OrderResource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class OrderServiceApplication extends Application<OrderServiceConfiguration> {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(OrderServiceApplication.class);
 
     public static void main(final String[] args) throws Exception {
         new OrderServiceApplication().run(args);
@@ -38,8 +42,8 @@ public class OrderServiceApplication extends Application<OrderServiceConfigurati
         KafkaProducer<String, String> producer = new KafkaProducer<>(props);
         String topic = configuration.getKafkaConfig().getTopic();
 
+        LOGGER.info("Registering order-service REST resources");
         // Register OrderResource
-        final OrderResource orderResource = new OrderResource(producer, topic);
-        environment.jersey().register(orderResource);
+        environment.jersey().register(new OrderResource(producer, topic));
     }
 }

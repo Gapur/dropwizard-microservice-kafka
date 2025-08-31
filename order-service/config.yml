@@ -6,3 +6,10 @@ logging:
 kafka:
   bootstrapServers: "localhost:9092"
   topic: "orders"
+server:
+  applicationConnectors:
+    - type: http
+      port: 8080
+  adminConnectors:
+    - type: http
+      port: 8081
