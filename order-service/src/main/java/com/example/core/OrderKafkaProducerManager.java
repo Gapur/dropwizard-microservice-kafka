@@ -27,6 +27,11 @@ public class OrderKafkaProducerManager implements Managed {
         properties.put("bootstrap.servers", bootstrapServers);
         properties.put("key.serializer", "org.apache.kafka.common.serialization.StringSerializer");
         properties.put("value.serializer", "org.apache.kafka.common.serialization.StringSerializer");
+        // durability / safety
+        properties.put("acks", "all");
+        properties.put("enable.idempotence", "true"); // avoid duplicates on retries
+        properties.put("retries", Integer.toString(Integer.MAX_VALUE));
+        properties.put("max.in.flight.requests.per.connection", "1"); // safe ordering with idempotence
         producer = new KafkaProducer<>(properties);
     }
 
@@ -47,16 +52,17 @@ public class OrderKafkaProducerManager implements Managed {
         try {
             String value = mapper.writeValueAsString(order);
             ProducerRecord<String,String> producerRecord = new ProducerRecord<>(topic, order.getId(), value);
-            // asynchronous
+
             CompletableFuture<RecordMetadata> completableFuture = new CompletableFuture<>();
             producer.send(producerRecord, (meta, exception) -> {
                 if (exception != null) completableFuture.completeExceptionally(exception);
                 else completableFuture.complete(meta);
             });
+
             LOGGER.info("Order event sent to topic {}: key={}, value={}", topic, order.getId(), value);
             return completableFuture;
         } catch (Exception ex) {
-            LOGGER.error("Producer is not initialized. Cannot send event.");
+            LOGGER.error("Producer is not initialized. Cannot send event.", ex);
             CompletableFuture<RecordMetadata> completableFuture = new CompletableFuture<>();
             completableFuture.completeExceptionally(ex);
             return completableFuture;
@@ -67,4 +73,3 @@ public class OrderKafkaProducerManager implements Managed {
         return topic;
     }
 }
-

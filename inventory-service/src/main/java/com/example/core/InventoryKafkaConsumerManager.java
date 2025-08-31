@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class InventoryKafkaConsumerManager implements Managed {
 
@@ -21,7 +22,8 @@ public class InventoryKafkaConsumerManager implements Managed {
     private final Map<String, InventoryItem> inventoryStore;
     private final KafkaConsumer <String, String> kafkaConsumer;
     private final ExecutorService executorService = Executors.newSingleThreadExecutor();
-    private boolean running = true;
+    private final AtomicBoolean running = new AtomicBoolean(true);
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public InventoryKafkaConsumerManager(InventoryServiceConfiguration.KafkaConfig kafkaConfig,
                                          Map<String, InventoryItem> inventoryStore) {
@@ -59,8 +61,7 @@ public class InventoryKafkaConsumerManager implements Managed {
     public void start() {
         executorService.submit(() -> {
             try {
-                ObjectMapper objectMapper = new ObjectMapper();
-                while (running) {
+                while (running.get()) {
                     ConsumerRecords<String, String> records = kafkaConsumer.poll(java.time.Duration.ofMillis(100));
                     for (ConsumerRecord<String, String> orderRecord : records) {
                         processOrderRecord(orderRecord, objectMapper);
@@ -76,10 +77,7 @@ public class InventoryKafkaConsumerManager implements Managed {
 
     @Override
     public void stop() {
-        running = false;
+        running.set(false);
         executorService.shutdownNow();
-        if (kafkaConsumer != null) {
-            kafkaConsumer.close();
-        }
     }
 }
