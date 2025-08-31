@@ -18,6 +18,9 @@ public class InventoryServiceConfiguration extends Configuration {
         @JsonProperty
         private String topic;
 
+        @JsonProperty
+        private String groupId;
+
         public String getBootstrapServers() {
             return bootstrapServers;
         }
@@ -32,6 +35,14 @@ public class InventoryServiceConfiguration extends Configuration {
 
         public void setTopic(String topic) {
             this.topic = topic;
+        }
+
+        public String getGroupId() {
+            return groupId;
+        }
+
+        public void setGroupId(String groupId) {
+            this.groupId = groupId;
         }
     }
 }
